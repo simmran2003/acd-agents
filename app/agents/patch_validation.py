@@ -1,0 +1,147 @@
+
+from pathlib import Path
+
+from app.models.bug import BugFinding
+from app.models.patch import ProposedPatch
+from app.models.validation import ValidationResult
+from app.sandbox.docker_runner import DockerSandboxRunner
+from app.sandbox.patch_applier import SandboxPatchApplier
+from app.sandbox.test_command import resolve_test_command
+from app.sandbox.workspace import SandboxWorkspace
+
+
+class PatchValidationAgent:
+    async def validate(
+        self,
+        repository_path: str,
+        bug: BugFinding,
+        patch: ProposedPatch,
+        test_commands: list[str] | None = None,
+    ) -> ValidationResult:
+        failures = []
+
+        if patch.bug_title != bug.title:
+            failures.append("Patch references a different bug")
+
+        if patch.file_path != bug.file_path:
+            failures.append("Patch targets an unexpected file")
+
+        file_path = Path(bug.file_path)
+
+        if file_path.is_absolute() or ".." in file_path.parts:
+            failures.append("Patch contains an invalid repository file path")
+
+        if not patch.original_code.strip():
+            failures.append("Patch does not contain the original code")
+
+        if not patch.patched_code.strip():
+            failures.append(
+                "Patch does not contain the proposed replacement code"
+            )
+
+        if patch.original_code == patch.patched_code:
+            failures.append(
+                "Original code and patched code are identical"
+            )
+
+        if not patch.diff.strip():
+            failures.append("Patch does not contain a unified diff")
+
+        repository_root = Path(repository_path).resolve()
+        target_candidate = repository_root / file_path
+
+        if target_candidate.is_symlink():
+            failures.append("Patch target file is a symbolic link")
+        else:
+            target_file = target_candidate.resolve()
+
+            if not target_file.is_relative_to(repository_root):
+                failures.append(
+                    "Patch target resolves outside the repository"
+                )
+            elif not target_file.is_file():
+                failures.append("Patch target file does not exist")
+
+        tests_run = []
+        tests_passed = 0
+        tests_failed = 0
+
+        if not failures and test_commands:
+            command = resolve_test_command(test_commands)
+
+            if command is None:
+                failures.append(
+                    "No supported test command is available "
+                    "for sandbox execution."
+                )
+            else:
+                workspace = None
+
+                try:
+                    workspace = SandboxWorkspace().create(repository_path)
+
+                    workspace_repository = (
+                        Path(workspace.name) / "repository"
+                    )
+
+                    SandboxPatchApplier().apply(
+                        str(workspace_repository),
+                        patch,
+                    )
+
+                    tests_run.append(" ".join(command))
+
+                    result = await DockerSandboxRunner().run(
+                        str(workspace_repository),
+                        command,
+                    )
+
+                    if not result["passed"]:
+                        tests_failed += 1
+
+                        output = "\n".join(
+                            part
+                            for part in [
+                                result["stdout"],
+                                result["stderr"],
+                            ]
+                            if part
+                        )
+
+                        failures.append(
+                            "Repository tests failed or sandbox execution "
+                            "could not complete "
+                            f"(exit code: {result['exit_code']}): "
+                            f"{output or 'No output available.'}"
+                        )
+                    else:
+                        tests_passed += 1
+
+                except Exception as exc:
+                    failures.append(
+                        "Sandbox validation could not complete: "
+                        f"{type(exc).__name__}"
+                    )
+
+                finally:
+                    if workspace is not None:
+                        workspace.cleanup()
+
+        return ValidationResult(
+            bug_title=bug.title,
+            passed=not failures,
+            tests_run=tests_run,
+            tests_passed=tests_passed,
+            tests_failed=tests_failed,
+            failure_details=failures,
+            summary=(
+                "Patch integrity checks and repository tests passed."
+                if not failures and tests_run
+                else (
+                    "Patch integrity checks passed. "
+                    "Repository tests have not been executed."
+                    if not failures
+                    else "Patch validation failed."
+                )
+            ),
+        )
