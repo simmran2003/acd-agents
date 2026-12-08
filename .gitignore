@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 # Virtual environments
 .venv/
 venv/
@@ -22,4 +21,3 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
-EOF
