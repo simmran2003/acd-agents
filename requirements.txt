@@ -5,4 +5,5 @@ httpx
 pytest
 ruff
 langgraph
-openai
+google-genai
+pathspec

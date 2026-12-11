@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.api.endpoints.health import register_health_endpoints
+from app.api.endpoints.investigations import register_investigation_endpoints
 
 app = FastAPI(
     title="AI Code Detective - Agents",
@@ -9,3 +10,4 @@ app = FastAPI(
 )
 
 register_health_endpoints(app)
+register_investigation_endpoints(app)

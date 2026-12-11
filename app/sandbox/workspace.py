@@ -3,7 +3,6 @@ import shutil
 import tempfile
 from pathlib import Path
 
-
 EXCLUDED_DIRECTORIES = {
     ".git",
     ".venv",
@@ -50,11 +49,7 @@ def ignore_repository_files(
     for name in names:
         path = current_directory / name
 
-        if path.is_symlink():
-            ignored.add(name)
-        elif path.is_dir() and name in EXCLUDED_DIRECTORIES:
-            ignored.add(name)
-        elif any(path.match(pattern) for pattern in EXCLUDED_PATTERNS):
+        if path.is_symlink() or path.is_dir() and name in EXCLUDED_DIRECTORIES or any(path.match(pattern) for pattern in EXCLUDED_PATTERNS):
             ignored.add(name)
 
     return ignored

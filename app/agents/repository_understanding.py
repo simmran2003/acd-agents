@@ -1,6 +1,5 @@
 
 import json
-from pathlib import Path
 
 from app.llm.base import LLMProvider
 from app.models.repository import RepositoryUnderstanding
@@ -9,7 +8,6 @@ from app.repository.inspector import (
     discover_files,
     read_file_contents,
 )
-
 
 SYSTEM_PROMPT = """
 You are a senior software engineer analyzing a software repository.
@@ -59,14 +57,14 @@ class RepositoryUnderstandingAgent:
             ),
         )
 
-        selected_files = prioritized_files[:12]
+        selected_files = prioritized_files[:6]
 
         file_contents = read_file_contents(
             repository_path,
             selected_files,
         )
 
-        remaining_characters = 40_000
+        remaining_characters = 8_000
         source_context = {}
 
         for file_name, content in file_contents.items():

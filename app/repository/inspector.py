@@ -1,5 +1,7 @@
-from pathlib import Path
 import json
+from pathlib import Path
+
+import pathspec
 
 EXCLUDED_DIRECTORIES = {
     ".git",
@@ -25,6 +27,18 @@ EXCLUDED_FILES = {
 
 MAX_FILE_SIZE = 100_000
 
+def load_gitignore_spec(root: Path) -> pathspec.PathSpec:
+    gitignore_path = root / ".gitignore"
+
+    if not gitignore_path.is_file():
+        return pathspec.PathSpec.from_lines("gitwildmatch", [])
+
+    try:
+        lines = gitignore_path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return pathspec.PathSpec.from_lines("gitwildmatch", [])
+
+    return pathspec.PathSpec.from_lines("gitwildmatch", lines)
 
 def discover_files(repository_path: str) -> list[Path]:
     root = Path(repository_path).resolve()
@@ -32,20 +46,21 @@ def discover_files(repository_path: str) -> list[Path]:
     if not root.exists() or not root.is_dir():
         raise ValueError("Repository path must be an existing directory")
 
+    gitignore_spec = load_gitignore_spec(root)
     discovered_files = []
 
     for file_path in root.rglob("*"):
         relative_path = file_path.relative_to(root)
+
+        if gitignore_spec.match_file(relative_path.as_posix()):
+            continue
 
         if any(
             part in EXCLUDED_DIRECTORIES
             for part in relative_path.parts
         ):
             continue
-        if not file_path.is_file():
-            continue
-
-        if not file_path.is_file():
+        if file_path.is_symlink() or not file_path.is_file():
             continue
 
         if (
@@ -332,7 +347,29 @@ def build_repository_summary(
     repository_path: str,
 ) -> dict:
     file_paths = discover_files(repository_path)
-    file_contents = read_file_contents(repository_path, file_paths)
+
+    metadata_file_names = {
+        "requirements.txt",
+        "pyproject.toml",
+        "Pipfile",
+        "package.json",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "pytest.ini",
+        "go.mod",
+    }
+
+    metadata_files = [
+        file_path
+        for file_path in file_paths
+        if file_path.name in metadata_file_names
+    ]
+
+    file_contents = read_file_contents(
+        repository_path,
+        metadata_files,
+    )
 
     languages = detect_languages(file_paths)
     primary_language = detect_primary_language(file_paths)

@@ -1,4 +1,4 @@
-
+import asyncio
 from pathlib import Path
 
 from app.models.bug import BugFinding
@@ -117,7 +117,7 @@ class PatchValidationAgent:
                     else:
                         tests_passed += 1
 
-                except Exception as exc:
+                except (OSError, asyncio.SubprocessError) as exc:
                     failures.append(
                         "Sandbox validation could not complete: "
                         f"{type(exc).__name__}"
@@ -127,20 +127,28 @@ class PatchValidationAgent:
                     if workspace is not None:
                         workspace.cleanup()
 
+        if failures:
+            status = "failed"
+        elif tests_run:
+            status = "passed"
+        else:
+            status = "not_run"
+
         return ValidationResult(
             bug_title=bug.title,
-            passed=not failures,
+            passed=status == "passed",
+            status=status,
             tests_run=tests_run,
             tests_passed=tests_passed,
             tests_failed=tests_failed,
             failure_details=failures,
             summary=(
                 "Patch integrity checks and repository tests passed."
-                if not failures and tests_run
+                if status == "passed"
                 else (
                     "Patch integrity checks passed. "
                     "Repository tests have not been executed."
-                    if not failures
+                    if status == "not_run"
                     else "Patch validation failed."
                 )
             ),

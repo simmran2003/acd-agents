@@ -6,7 +6,6 @@ from app.models.bug import BugDetectionResult
 from app.models.repository import RepositoryUnderstanding
 from app.repository.inspector import discover_files, read_file_contents
 
-
 SYSTEM_PROMPT = """
 You are a senior software engineer specializing in functional bug detection.
 
@@ -82,14 +81,14 @@ class BugDetectionAgent:
 
         prioritized_files = sorted(file_paths, key=priority)
 
-        selected_files = prioritized_files[:20]
+        selected_files = prioritized_files[:10]
 
         file_contents = read_file_contents(
             repository_path,
             selected_files,
         )
 
-        remaining_characters = 50_000
+        remaining_characters = 20_000
         source_context = {}
 
         for file_name, content in file_contents.items():

@@ -1,5 +1,6 @@
-from unittest.mock import AsyncMock
 import json
+from unittest.mock import AsyncMock
+
 import pytest
 
 from app.agents.repository_understanding import (
@@ -46,7 +47,7 @@ async def test_understand_repository_returns_structured_result(
 
     agent = RepositoryUnderstandingAgent(mock_llm_provider)
 
-    result = await agent.understand(str(tmp_path))
+    await agent.understand(str(tmp_path))
 
 
     call_kwargs = (

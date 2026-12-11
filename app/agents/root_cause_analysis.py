@@ -1,12 +1,12 @@
 
 import json
 from pathlib import Path
+
 from app.llm.base import LLMProvider
 from app.models.bug import BugFinding
 from app.models.repository import RepositoryUnderstanding
 from app.models.root_cause import RootCauseAnalysis
 from app.repository.inspector import read_file_contents
-
 
 SYSTEM_PROMPT = """
 You are a senior software engineer specializing in root cause analysis.
@@ -55,7 +55,7 @@ class RootCauseAnalysisAgent:
         )
 
         source_context = {
-            file_path: content[:20_000]
+            file_path: content[:12_000]
             for file_path, content in file_contents.items()
         }
 

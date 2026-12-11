@@ -1,12 +1,13 @@
-from app.agents.patch_validation import PatchValidationAgent
+from langgraph.graph import END, START, StateGraph
+
 from app.agents.bug_detection import BugDetectionAgent
 from app.agents.patch_generation import PatchGenerationAgent
+from app.agents.patch_validation import PatchValidationAgent
 from app.agents.repository_understanding import (
     RepositoryUnderstandingAgent,
 )
 from app.agents.root_cause_analysis import RootCauseAnalysisAgent
 from app.models.investigation import InvestigationState
-from langgraph.graph import END, START, StateGraph
 
 
 def start_investigation(

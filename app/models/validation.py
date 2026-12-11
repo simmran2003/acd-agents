@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -7,6 +9,9 @@ class ValidationResult(BaseModel):
     )
     passed: bool = Field(
         description="Whether the patch passed validation",
+    )
+    status: Literal["passed", "failed", "not_run"] = Field(
+        description="Overall patch validation status",
     )
     tests_run: list[str] = Field(
         default_factory=list,

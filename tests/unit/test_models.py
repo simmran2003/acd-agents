@@ -1,8 +1,9 @@
 import pytest
 from pydantic import ValidationError
-from app.models.repository import RepositoryUnderstanding
+
 from app.models.bug import BugDetectionResult, BugFinding
 from app.models.patch import ProposedPatch
+from app.models.repository import RepositoryUnderstanding
 from app.models.root_cause import RootCauseAnalysis
 from app.models.validation import ValidationResult
 
@@ -50,6 +51,7 @@ def test_validation_result_model():
     result = ValidationResult(
         bug_title="Incorrect wallet balance",
         passed=True,
+        status="passed",
         tests_run=["test_wallet_payment"],
         tests_passed=1,
         tests_failed=0,
@@ -57,6 +59,7 @@ def test_validation_result_model():
     )
 
     assert result.passed is True
+    assert result.status == "passed"
     assert result.tests_passed == 1
 
 

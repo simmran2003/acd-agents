@@ -59,9 +59,6 @@ Rules:
 """
 
         user_prompt = f"""
-Repository summary:
-{repository_understanding.project_summary}
-
 Bug:
 {bug.model_dump_json(indent=2)}
 
@@ -80,7 +77,7 @@ Generate a proposed patch using the required structured output.
         patch = await self.llm_provider.generate_structured_output(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
-            output_model=ProposedPatch,
+            response_model=ProposedPatch,
         )
 
         if patch is None:

@@ -1,7 +1,9 @@
 import pytest
+
 from app.agents.patch_validation import PatchValidationAgent
 from app.models.bug import BugFinding
 from app.models.patch import ProposedPatch
+
 
 @pytest.mark.anyio
 async def test_validate_patch_returns_passed_for_valid_patch(tmp_path):
@@ -37,7 +39,8 @@ async def test_validate_patch_returns_passed_for_valid_patch(tmp_path):
         patch=patch,
     )
 
-    assert result.passed is True
+    assert result.passed is False
+    assert result.status == "not_run"
     assert result.bug_title == bug.title
     assert result.tests_run == []
     assert result.tests_passed == 0

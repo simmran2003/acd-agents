@@ -2,9 +2,9 @@ from typing import Literal, TypedDict
 
 from app.models.bug import BugFinding
 from app.models.patch import ProposedPatch
+from app.models.repository import RepositoryUnderstanding
 from app.models.root_cause import RootCauseAnalysis
 from app.models.validation import ValidationResult
-from app.models.repository import RepositoryUnderstanding
 
 
 class InvestigationState(TypedDict):

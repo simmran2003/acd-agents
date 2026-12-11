@@ -1,7 +1,9 @@
 from pathlib import Path
 
 import pytest
+
 from app.repository.inspector import (
+    build_repository_summary,
     detect_entry_points,
     detect_frameworks,
     detect_language,
@@ -11,7 +13,6 @@ from app.repository.inspector import (
     discover_files,
     discover_test_files,
     read_file_contents,
-    build_repository_summary,
 )
 
 
@@ -35,6 +36,29 @@ def test_discover_files_excludes_unwanted_files(tmp_path: Path):
     assert Path("private.pem") not in discovered
     assert Path(".venv/package.py") not in discovered
     assert Path("node_modules/package.js") not in discovered
+
+def test_discover_files_respects_gitignore(tmp_path: Path):
+    (tmp_path / ".gitignore").write_text(
+        "*.log\n"
+        "generated/\n"
+        "secrets.json\n"
+    )
+
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.py").write_text("print('hello')")
+
+    (tmp_path / "debug.log").write_text("debug output")
+    (tmp_path / "secrets.json").write_text('{"secret": "value"}')
+
+    (tmp_path / "generated").mkdir()
+    (tmp_path / "generated" / "output.py").write_text("generated")
+
+    discovered = discover_files(str(tmp_path))
+
+    assert Path("app/main.py") in discovered
+    assert Path("debug.log") not in discovered
+    assert Path("secrets.json") not in discovered
+    assert Path("generated/output.py") not in discovered
 
 
 def test_discover_files_excludes_large_files(tmp_path: Path):

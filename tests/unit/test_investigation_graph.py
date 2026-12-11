@@ -2,12 +2,13 @@
 from unittest.mock import AsyncMock, call
 
 import pytest
-from app.models.validation import ValidationResult
+
 from app.models.bug import BugDetectionResult, BugFinding
 from app.models.investigation import InvestigationState
 from app.models.patch import ProposedPatch
 from app.models.repository import RepositoryUnderstanding
 from app.models.root_cause import RootCauseAnalysis
+from app.models.validation import ValidationResult
 from app.orchestrator.investigation_graph import build_investigation_graph
 
 
@@ -109,6 +110,7 @@ async def test_investigation_workflow_completes(
 
     validation_results = [
         ValidationResult(
+            status="not_run",
             bug_title="Incorrect wallet balance",
             passed=True,
             tests_run=[],
@@ -120,6 +122,7 @@ async def test_investigation_workflow_completes(
         ValidationResult(
             bug_title="Incorrect payment status",
             passed=second_patch_passed,
+            status="failed",
             tests_run=[],
             tests_passed=0,
             tests_failed=0,

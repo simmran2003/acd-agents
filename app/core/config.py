@@ -1,3 +1,4 @@
+
 from functools import lru_cache
 
 from pydantic import SecretStr
@@ -5,8 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    openai_api_key: SecretStr
-    openai_model: str
+    gemini_api_key: SecretStr
+    gemini_model: str
 
     model_config = SettingsConfigDict(
         env_file=".env",
