@@ -65,14 +65,15 @@ class PatchValidationAgent:
         tests_run = []
         tests_passed = 0
         tests_failed = 0
+        tests_not_run_reason = None
 
         if not failures and test_commands:
             command = resolve_test_command(test_commands)
 
             if command is None:
-                failures.append(
-                    "No supported test command is available "
-                    "for sandbox execution."
+                tests_not_run_reason = (
+                    "Detected test commands are not supported "
+                    "by the sandbox."
                 )
             else:
                 workspace = None
@@ -134,6 +135,22 @@ class PatchValidationAgent:
         else:
             status = "not_run"
 
+        failure_details = list(failures)
+        if tests_not_run_reason is not None:
+            failure_details.append(tests_not_run_reason)
+
+        if status == "passed":
+            summary = "Patch integrity checks and repository tests passed."
+        elif status == "not_run":
+            summary = (
+                "Patch integrity checks passed. "
+                "Repository tests have not been executed."
+            )
+            if tests_not_run_reason is not None:
+                summary = f"{summary} {tests_not_run_reason}"
+        else:
+            summary = "Patch validation failed."
+
         return ValidationResult(
             bug_title=bug.title,
             passed=status == "passed",
@@ -141,15 +158,6 @@ class PatchValidationAgent:
             tests_run=tests_run,
             tests_passed=tests_passed,
             tests_failed=tests_failed,
-            failure_details=failures,
-            summary=(
-                "Patch integrity checks and repository tests passed."
-                if status == "passed"
-                else (
-                    "Patch integrity checks passed. "
-                    "Repository tests have not been executed."
-                    if status == "not_run"
-                    else "Patch validation failed."
-                )
-            ),
+            failure_details=failure_details,
+            summary=summary,
         )

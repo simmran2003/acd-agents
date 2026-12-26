@@ -1,3 +1,5 @@
+import asyncio
+
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.bug_detection import BugDetectionAgent
@@ -8,6 +10,8 @@ from app.agents.repository_understanding import (
 )
 from app.agents.root_cause_analysis import RootCauseAnalysisAgent
 from app.models.investigation import InvestigationState
+
+MAX_CONCURRENT_BUG_OPERATIONS = 4
 
 
 def start_investigation(
@@ -68,19 +72,22 @@ def build_investigation_graph(
                 "Repository understanding is required before root cause analysis"
             )
 
-        analyses = []
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_BUG_OPERATIONS)
 
-        for bug in state["bugs"]:
-            analysis = await root_cause_analysis_agent.analyze(
-                repository_path=state["repository_path"],
-                bug=bug,
-                repository_understanding=understanding,
-            )
+        async def analyze_bug(bug):
+            async with semaphore:
+                return await root_cause_analysis_agent.analyze(
+                    repository_path=state["repository_path"],
+                    bug=bug,
+                    repository_understanding=understanding,
+                )
 
-            analyses.append(analysis)
+        analyses = await asyncio.gather(
+            *(analyze_bug(bug) for bug in state["bugs"])
+        )
 
         return {
-            "root_cause_analysis": analyses,
+            "root_cause_analysis": list(analyses),
             "current_stage": "patch_generation",
         }
 
@@ -99,64 +106,75 @@ def build_investigation_graph(
                 "Every detected bug must have a corresponding root-cause analysis"
             )
 
-        patches = []
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_BUG_OPERATIONS)
 
-        for bug, root_cause in zip(
-            state["bugs"],
-            state["root_cause_analysis"],
-            strict=True,
-        ):
-            patch = await patch_generation_agent.generate(
-                repository_path=state["repository_path"],
-                bug=bug,
-                root_cause=root_cause,
-                repository_understanding=understanding,
+        async def generate_patch(bug, root_cause):
+            async with semaphore:
+                return await patch_generation_agent.generate(
+                    repository_path=state["repository_path"],
+                    bug=bug,
+                    root_cause=root_cause,
+                )
+
+        patches = await asyncio.gather(
+            *(
+                generate_patch(bug, root_cause)
+                for bug, root_cause in zip(
+                    state["bugs"],
+                    state["root_cause_analysis"],
+                    strict=True,
+                )
             )
-
-            patches.append(patch)
+        )
 
         return {
-            "proposed_patches": patches,
+            "proposed_patches": list(patches),
             "current_stage": "patch_validation",
         }
 
     async def validate_patches(
         state: InvestigationState,
-            ) -> dict:
-                if len(state["bugs"]) != len(state["proposed_patches"]):
-                    raise ValueError(
-                        "Every detected bug must have a corresponding proposed patch"
-                    )
+    ) -> dict:
+        understanding = state["repository_understanding"]
 
-                results = []
+        if understanding is None:
+            raise ValueError(
+                "Repository understanding is required before patch validation"
+            )
 
-                for bug, patch in zip(
-                    state["bugs"],
-                    state["proposed_patches"],
-                    strict=True,
-                ):
-                    result = await patch_validation_agent.validate(
-                    repository_path=state["repository_path"],
-                    bug=bug,
-                    patch=patch,
-                    test_commands=state["repository_understanding"].test_commands,
-                )
+        if len(state["bugs"]) != len(state["proposed_patches"]):
+            raise ValueError(
+                "Every detected bug must have a corresponding proposed patch"
+            )
 
-                    results.append(result)
+        results = []
 
-                has_validation_failures = any(
-                    not result.passed for result in results
-                )
+        for bug, patch in zip(
+            state["bugs"],
+            state["proposed_patches"],
+            strict=True,
+        ):
+            result = await patch_validation_agent.validate(
+                repository_path=state["repository_path"],
+                bug=bug,
+                patch=patch,
+                test_commands=understanding.test_commands,
+            )
+            results.append(result)
 
-                return {
-                    "validation_results": results,
-                    "status": (
-                        "completed_with_issues"
-                        if has_validation_failures
-                        else "completed"
-                    ),
-                    "current_stage": "completed",
-                }
+        has_validation_failures = any(
+            not result.passed for result in results
+        )
+
+        return {
+            "validation_results": results,
+            "status": (
+                "completed_with_issues"
+                if has_validation_failures
+                else "completed"
+            ),
+            "current_stage": "completed",
+        }
 
     builder = StateGraph(InvestigationState)
 

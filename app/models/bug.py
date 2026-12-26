@@ -12,7 +12,7 @@ class BugFinding(BaseModel):
         description="Approximate line number where the bug occurs",
     )
     severity: Literal["critical", "high", "medium", "low"] = Field(
-    description="Bug severity: critical, high, medium, or low"
+        description="Bug severity: critical, high, medium, or low",
     )
     evidence: str = Field(
         description="Code or test evidence supporting the finding",

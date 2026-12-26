@@ -47,11 +47,10 @@ async def test_understand_repository_returns_structured_result(
 
     agent = RepositoryUnderstandingAgent(mock_llm_provider)
 
-    await agent.understand(str(tmp_path))
-
+    result = await agent.understand(str(tmp_path))
 
     call_kwargs = (
-    mock_llm_provider.generate_structured_output.await_args.kwargs
+        mock_llm_provider.generate_structured_output.await_args.kwargs
     )
 
     assert call_kwargs["response_model"] is RepositoryUnderstanding
@@ -62,6 +61,11 @@ async def test_understand_repository_returns_structured_result(
     assert "source_files" in prompt_data
     assert "main.py" in prompt_data["source_files"]
     assert "def main()" in prompt_data["source_files"]["main.py"]
+    assert result.primary_language == "Python"
+    assert result.languages == ["Python"]
+    assert result.frameworks == []
+    assert result.entry_points == ["main.py"]
+    assert result.test_files == []
 
     mock_llm_provider.generate_structured_output.assert_awaited_once()
 

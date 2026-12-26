@@ -1,6 +1,10 @@
 
 SUPPORTED_TEST_COMMANDS = {
     "pytest": ["python", "-m", "pytest", "-q"],
+    "python -m pytest": ["python", "-m", "pytest", "-q"],
+    "python -m pytest -q": ["python", "-m", "pytest", "-q"],
+    "unittest": ["python", "-m", "unittest"],
+    "python -m unittest": ["python", "-m", "unittest"],
 }
 
 

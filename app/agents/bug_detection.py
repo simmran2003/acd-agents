@@ -65,16 +65,16 @@ class BugDetectionAgent:
         def priority(path):
             file_name = path.as_posix()
 
-            if file_name in test_files:
-                return 0
-
             if file_name in entry_points:
-                return 1
+                return 0
 
             if any(
                 file_name == module or file_name.startswith(module.rstrip("/") + "/")
                 for module in important_modules
             ):
+                return 1
+
+            if file_name in test_files:
                 return 2
 
             return 3
@@ -91,27 +91,49 @@ class BugDetectionAgent:
         remaining_characters = 20_000
         source_context = {}
 
-        for file_name, content in file_contents.items():
+        for index, (file_name, content) in enumerate(file_contents.items()):
             if remaining_characters <= 0:
                 break
 
-            selected_content = content[:remaining_characters]
+            remaining_files = len(file_contents) - index
+            file_budget = min(
+                4_000,
+                max(1, remaining_characters // remaining_files),
+            )
+            selected_content = content[:file_budget]
 
             source_context[file_name] = selected_content
             remaining_characters -= len(selected_content)
 
+        understanding_context = {
+            "project_summary": repository_understanding.project_summary[:1_000],
+            "primary_language": repository_understanding.primary_language,
+            "languages": repository_understanding.languages[:20],
+            "frameworks": repository_understanding.frameworks[:20],
+            "architecture": repository_understanding.architecture[:1_000],
+            "entry_points": repository_understanding.entry_points[:20],
+            "important_modules": repository_understanding.important_modules[:30],
+            "test_files": repository_understanding.test_files[:20],
+            "test_file_count": len(repository_understanding.test_files),
+            "test_commands": repository_understanding.test_commands[:10],
+            "investigation_areas": (
+                repository_understanding.investigation_areas[:10]
+            ),
+        }
+
         user_prompt = json.dumps(
             {
-                "repository_understanding": repository_understanding.model_dump(),
+                "repository_understanding": understanding_context,
                 "source_files": source_context,
             },
-            indent=2,
+            separators=(",", ":"),
         )
 
         result = await self.llm_provider.generate_structured_output(
             system_prompt=SYSTEM_PROMPT,
             user_prompt=user_prompt,
             response_model=BugDetectionResult,
+            operation="bug_detection",
         )
 
         if result is None:

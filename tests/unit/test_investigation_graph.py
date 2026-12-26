@@ -187,7 +187,6 @@ async def test_investigation_workflow_completes(
             repository_path=str(tmp_path),
             bug=bug,
             root_cause=root_cause,
-            repository_understanding=repository_understanding,
         )
         for bug, root_cause in zip(
             bug_findings,

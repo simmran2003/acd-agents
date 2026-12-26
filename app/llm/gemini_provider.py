@@ -26,7 +26,9 @@ class GeminiProvider(LLMProvider):
         system_prompt: str,
         user_prompt: str,
         response_model: type[Any],
+        operation: str = "unspecified",
     ) -> Any:
+        settings = get_settings()
         response = await self.client.aio.models.generate_content(
             model=self.model,
             contents=user_prompt,
@@ -34,6 +36,7 @@ class GeminiProvider(LLMProvider):
                 system_instruction=system_prompt,
                 response_mime_type="application/json",
                 response_schema=response_model,
+                max_output_tokens=settings.gemini_max_output_tokens,
             ),
         )
 
@@ -41,8 +44,9 @@ class GeminiProvider(LLMProvider):
 
         if usage is not None:
             logger.info(
-                "LLM usage | model=%s | input_tokens=%s "
+                "LLM usage | operation=%s | model=%s | input_tokens=%s "
                 "| output_tokens=%s | total_tokens=%s",
+                operation,
                 self.model,
                 usage.prompt_token_count,
                 usage.candidates_token_count,

@@ -1,4 +1,5 @@
 
+from functools import lru_cache
 from pathlib import Path
 
 from app.agents.bug_detection import BugDetectionAgent
@@ -8,6 +9,11 @@ from app.agents.repository_understanding import RepositoryUnderstandingAgent
 from app.agents.root_cause_analysis import RootCauseAnalysisAgent
 from app.llm.gemini_provider import GeminiProvider
 from app.orchestrator.investigation_graph import build_investigation_graph
+
+
+@lru_cache(maxsize=1)
+def get_investigation_service() -> "InvestigationService":
+    return InvestigationService()
 
 
 class InvestigationService:

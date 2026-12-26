@@ -2,7 +2,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from app.services.investigation_service import InvestigationService
+from app.services.investigation_service import get_investigation_service
 
 
 class InvestigationRequest(BaseModel):
@@ -18,9 +18,7 @@ def register_investigation_endpoints(app: FastAPI) -> None:
         request: InvestigationRequest,
     ) -> dict:
         try:
-            service = InvestigationService()
-
-            return await service.run_investigation(
+            return await get_investigation_service().run_investigation(
                 investigation_id=request.investigation_id,
                 repository_path=request.repository_path,
                 repository_url=request.repository_url,

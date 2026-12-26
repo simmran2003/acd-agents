@@ -35,12 +35,16 @@ builder.add_edge("bug_detection", END)
 
 graph = builder.compile()
 
-result = graph.invoke(
-    {
-        "repository": "payment-service",
-        "status": "started",
-    }
-)
 
-print("\nFinal investigation state:")
-print(result)
+def run_demo() -> InvestigationState:
+    return graph.invoke(
+        {
+            "repository": "payment-service",
+            "status": "started",
+        }
+    )
+
+
+if __name__ == "__main__":
+    print("\nFinal investigation state:")
+    print(run_demo())

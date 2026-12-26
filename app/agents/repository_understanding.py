@@ -36,9 +36,11 @@ class RepositoryUnderstandingAgent:
         self,
         repository_path: str,
     ) -> RepositoryUnderstanding:
-        repository_summary = build_repository_summary(repository_path)
-
         file_paths = discover_files(repository_path)
+        repository_summary = build_repository_summary(
+            repository_path,
+            file_paths,
+        )
 
         prioritized_files = sorted(
             file_paths,
@@ -67,26 +69,43 @@ class RepositoryUnderstandingAgent:
         remaining_characters = 8_000
         source_context = {}
 
-        for file_name, content in file_contents.items():
+        for index, (file_name, content) in enumerate(file_contents.items()):
             if remaining_characters <= 0:
                 break
 
-            selected_content = content[:remaining_characters]
+            remaining_files = len(file_contents) - index
+            file_budget = min(
+                2_500,
+                max(1, remaining_characters // remaining_files),
+            )
+            selected_content = content[:file_budget]
             source_context[file_name] = selected_content
             remaining_characters -= len(selected_content)
 
+        prompt_metadata = {
+            "primary_language": repository_summary["primary_language"],
+            "languages": repository_summary["languages"][:20],
+            "frameworks": repository_summary["frameworks"][:20],
+            "entry_points": repository_summary["entry_points"][:20],
+            "entry_point_count": len(repository_summary["entry_points"]),
+            "test_files": repository_summary["test_files"][:20],
+            "test_file_count": len(repository_summary["test_files"]),
+            "test_commands": repository_summary["test_commands"][:10],
+        }
+
         user_prompt = json.dumps(
             {
-                "repository_metadata": repository_summary,
+                "repository_metadata": prompt_metadata,
                 "source_files": source_context,
             },
-            indent=2,
+            separators=(",", ":"),
         )
 
         result = await self.llm_provider.generate_structured_output(
             system_prompt=SYSTEM_PROMPT,
             user_prompt=user_prompt,
             response_model=RepositoryUnderstanding,
+            operation="repository_understanding",
         )
 
         if result is None:
@@ -94,4 +113,13 @@ class RepositoryUnderstandingAgent:
                 "The LLM did not return a repository understanding result"
             )
 
-        return result
+        return result.model_copy(
+            update={
+                "primary_language": repository_summary["primary_language"],
+                "languages": repository_summary["languages"],
+                "frameworks": repository_summary["frameworks"],
+                "entry_points": repository_summary["entry_points"],
+                "test_files": repository_summary["test_files"],
+                "test_commands": repository_summary["test_commands"],
+            }
+        )

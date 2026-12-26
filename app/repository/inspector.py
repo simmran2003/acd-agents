@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pathspec
@@ -11,8 +12,15 @@ EXCLUDED_DIRECTORIES = {
     "node_modules",
     "dist",
     "build",
+    "env",
     ".next",
+    ".aws",
+    ".ssh",
+    ".kube",
+    ".terraform",
+    ".tox",
     ".pytest_cache",
+    ".mypy_cache",
     ".ruff_cache",
     "coverage",
 }
@@ -25,20 +33,57 @@ EXCLUDED_FILES = {
     "id_ed25519",
 }
 
+EXCLUDED_FILE_PATTERNS = (
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.crt",
+    "*.cer",
+    "*.jks",
+    "id_rsa*",
+    "id_ed25519*",
+    "*.tfstate",
+    "*.tfstate.*",
+    "credentials",
+    "secrets.*",
+)
+
 MAX_FILE_SIZE = 100_000
+
+
+def _is_excluded_path(relative_path: Path) -> bool:
+    if any(part.lower() in EXCLUDED_DIRECTORIES for part in relative_path.parts):
+        return True
+
+    name = relative_path.name.lower()
+    return (
+        name in EXCLUDED_FILES
+        or name.startswith(".env")
+        or any(Path(name).match(pattern) for pattern in EXCLUDED_FILE_PATTERNS)
+    )
+
+
+def _build_gitignore_spec(lines: list[str]) -> pathspec.PathSpec:
+    gitignore_spec_type = getattr(pathspec, "GitIgnoreSpec", None)
+    if gitignore_spec_type is not None:
+        return gitignore_spec_type.from_lines(lines)
+
+    return pathspec.PathSpec.from_lines("gitwildmatch", lines)
+
 
 def load_gitignore_spec(root: Path) -> pathspec.PathSpec:
     gitignore_path = root / ".gitignore"
 
     if not gitignore_path.is_file():
-        return pathspec.PathSpec.from_lines("gitwildmatch", [])
+        return _build_gitignore_spec([])
 
     try:
         lines = gitignore_path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
-        return pathspec.PathSpec.from_lines("gitwildmatch", [])
+        return _build_gitignore_spec([])
 
-    return pathspec.PathSpec.from_lines("gitwildmatch", lines)
+    return _build_gitignore_spec(lines)
 
 def discover_files(repository_path: str) -> list[Path]:
     root = Path(repository_path).resolve()
@@ -49,37 +94,50 @@ def discover_files(repository_path: str) -> list[Path]:
     gitignore_spec = load_gitignore_spec(root)
     discovered_files = []
 
-    for file_path in root.rglob("*"):
-        relative_path = file_path.relative_to(root)
+    for directory, directory_names, file_names in os.walk(
+        root,
+        topdown=True,
+        followlinks=False,
+    ):
+        current_directory = Path(directory)
+        relative_directory = current_directory.relative_to(root)
+        retained_directories = []
 
-        if gitignore_spec.match_file(relative_path.as_posix()):
-            continue
+        for directory_name in directory_names:
+            directory_path = current_directory / directory_name
+            relative_path = (relative_directory / directory_name).as_posix()
 
-        if any(
-            part in EXCLUDED_DIRECTORIES
-            for part in relative_path.parts
-        ):
-            continue
-        if file_path.is_symlink() or not file_path.is_file():
-            continue
-
-        if (
-            file_path.name in EXCLUDED_FILES
-            or file_path.name.startswith(".env")
-            or file_path.suffix.lower() in {".pem", ".key"}
-        ):
-            continue
-
-        if file_path.suffix == ".pyc":
-            continue
-
-        try:
-            if file_path.stat().st_size > MAX_FILE_SIZE:
+            if (
+                directory_name.lower() in EXCLUDED_DIRECTORIES
+                or directory_path.is_symlink()
+                or gitignore_spec.match_file(relative_path)
+                or gitignore_spec.match_file(f"{relative_path}/")
+            ):
                 continue
-        except OSError:
-            continue
 
-        discovered_files.append(relative_path)
+            retained_directories.append(directory_name)
+
+        directory_names[:] = retained_directories
+
+        for file_name in file_names:
+            file_path = current_directory / file_name
+            relative_path = file_path.relative_to(root)
+
+            if (
+                gitignore_spec.match_file(relative_path.as_posix())
+                or file_path.is_symlink()
+                or _is_excluded_path(relative_path)
+                or file_path.suffix.lower() == ".pyc"
+            ):
+                continue
+
+            try:
+                if file_path.stat().st_size > MAX_FILE_SIZE:
+                    continue
+            except OSError:
+                continue
+
+            discovered_files.append(relative_path)
 
     return sorted(discovered_files)
 
@@ -89,14 +147,23 @@ def read_file_contents(
 ) -> dict[str, str]:
     root = Path(repository_path).resolve()
     contents = {}
+    gitignore_spec = load_gitignore_spec(root)
 
     for relative_path in file_paths:
-        file_path = (root / relative_path).resolve()
-
-        if not file_path.is_relative_to(root):
+        if (
+            _is_excluded_path(relative_path)
+            or gitignore_spec.match_file(relative_path.as_posix())
+        ):
             continue
 
-        if not file_path.is_file() or file_path.is_symlink():
+        candidate_path = root / relative_path
+
+        if candidate_path.is_symlink():
+            continue
+
+        file_path = candidate_path.resolve()
+
+        if not file_path.is_relative_to(root) or not file_path.is_file():
             continue
 
         try:
@@ -345,8 +412,10 @@ def detect_test_commands(file_contents: dict[str, str]) -> list[str]:
 
 def build_repository_summary(
     repository_path: str,
+    file_paths: list[Path] | None = None,
 ) -> dict:
-    file_paths = discover_files(repository_path)
+    if file_paths is None:
+        file_paths = discover_files(repository_path)
 
     metadata_file_names = {
         "requirements.txt",

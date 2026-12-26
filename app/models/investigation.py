@@ -14,11 +14,11 @@ class InvestigationState(TypedDict):
     repository_name: str
 
     status: Literal[
-    "pending",
-    "in_progress",
-    "completed",
-    "completed_with_issues",
-    "failed",
+        "pending",
+        "in_progress",
+        "completed",
+        "completed_with_issues",
+        "failed",
     ]
 
     current_stage: str

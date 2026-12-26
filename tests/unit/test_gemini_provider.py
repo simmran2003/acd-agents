@@ -68,6 +68,7 @@ def test_gemini_provider_generates_structured_output(monkeypatch):
         )
         assert config.response_mime_type == "application/json"
         assert config.response_schema is BugFinding
+        assert config.max_output_tokens == 4096
 
     finally:
         get_settings.cache_clear()

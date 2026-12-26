@@ -5,8 +5,7 @@ import pytest
 
 from app.agents.patch_generation import PatchGenerationAgent
 from app.models.bug import BugFinding
-from app.models.patch import ProposedPatch
-from app.models.repository import RepositoryUnderstanding
+from app.models.patch import PatchChange
 from app.models.root_cause import RootCauseAnalysis
 
 
@@ -36,43 +35,14 @@ async def test_patch_generation_returns_proposed_patch(tmp_path):
         technical_explanation="The function returns balance directly",
     )
 
-    understanding = RepositoryUnderstanding(
-        project_summary="A payment processing service",
-        primary_language="Python",
-        languages=["Python"],
-        frameworks=["FastAPI"],
-        architecture="Modular backend application",
-        entry_points=["app/main.py"],
-        important_modules=["app/wallet.py"],
-        test_files=["tests/test_wallet.py"],
-        test_commands=["python -m pytest"],
-        investigation_areas=["Wallet operations"],
-    )
-
-    expected_patch = ProposedPatch(
-        bug_title=bug.title,
-        file_path="app/wallet.py",
+    patch_change = PatchChange(
         explanation="Subtract the payment amount from the balance",
-        original_code=(
-            "def deduct_balance(balance, amount):\n"
-            "    return balance\n"
-        ),
-        patched_code=(
-            "def deduct_balance(balance, amount):\n"
-            "    return balance - amount\n"
-        ),
-        diff=(
-            "--- a/app/wallet.py\n"
-            "+++ b/app/wallet.py\n"
-            "@@ -1,2 +1,2 @@\n"
-            " def deduct_balance(balance, amount):\n"
-            "-    return balance\n"
-            "+    return balance - amount\n"
-        ),
+        original_code="    return balance\n",
+        patched_code="    return balance - amount\n",
     )
 
     llm_provider = AsyncMock()
-    llm_provider.generate_structured_output.return_value = expected_patch
+    llm_provider.generate_structured_output.return_value = patch_change
 
     agent = PatchGenerationAgent(llm_provider)
 
@@ -80,17 +50,28 @@ async def test_patch_generation_returns_proposed_patch(tmp_path):
         repository_path=str(tmp_path),
         bug=bug,
         root_cause=root_cause,
-        repository_understanding=understanding,
     )
 
-    assert result == expected_patch
+    assert result.bug_title == bug.title
+    assert result.file_path == bug.file_path
+    assert result.original_code == patch_change.original_code
+    assert result.patched_code == patch_change.patched_code
+    assert result.diff.startswith("--- a/app/wallet.py\n")
     assert result.patched_code != result.original_code
 
     llm_provider.generate_structured_output.assert_awaited_once()
+    call_arguments = llm_provider.generate_structured_output.await_args.kwargs
+    assert call_arguments["response_model"] is PatchChange
+    assert "return the complete file" not in (
+        call_arguments["system_prompt"].lower()
+    )
+    assert "return only the smallest unique exact original code block" in (
+        call_arguments["system_prompt"].lower()
+    )
 
 
 @pytest.mark.anyio
-async def test_patch_generation_rejects_unexpected_file(tmp_path):
+async def test_patch_generation_rejects_nonmatching_original_code(tmp_path):
     source_file = tmp_path / "app" / "wallet.py"
     source_file.parent.mkdir()
     source_file.write_text("def deduct_balance(balance, amount):\n    return balance\n")
@@ -112,26 +93,10 @@ async def test_patch_generation_rejects_unexpected_file(tmp_path):
         technical_explanation="The function returns the original balance",
     )
 
-    understanding = RepositoryUnderstanding(
-        project_summary="Payment service",
-        primary_language="Python",
-        languages=["Python"],
-        frameworks=["FastAPI"],
-        architecture="Modular application",
-        entry_points=["app/main.py"],
-        important_modules=["app/wallet.py"],
-        test_files=["tests/test_wallet.py"],
-        test_commands=["python -m pytest"],
-        investigation_areas=["Wallet operations"],
-    )
-
-    invalid_patch = ProposedPatch(
-        bug_title=bug.title,
-        file_path="app/payment.py",
+    invalid_patch = PatchChange(
         explanation="Incorrect target",
-        original_code="",
-        patched_code="",
-        diff="",
+        original_code="missing code",
+        patched_code="updated code",
     )
 
     llm_provider = AsyncMock()
@@ -139,12 +104,11 @@ async def test_patch_generation_rejects_unexpected_file(tmp_path):
 
     agent = PatchGenerationAgent(llm_provider)
 
-    with pytest.raises(ValueError, match="unexpected file"):
+    with pytest.raises(ValueError, match="match exactly once"):
         await agent.generate(
             repository_path=str(tmp_path),
             bug=bug,
             root_cause=root_cause,
-            repository_understanding=understanding,
         )
 
 
@@ -167,19 +131,6 @@ async def test_patch_generation_rejects_path_traversal(tmp_path):
         technical_explanation="Test explanation",
     )
 
-    understanding = RepositoryUnderstanding(
-        project_summary="Test project",
-        primary_language="Python",
-        languages=["Python"],
-        frameworks=[],
-        architecture="Test architecture",
-        entry_points=[],
-        important_modules=[],
-        test_files=[],
-        test_commands=[],
-        investigation_areas=[],
-    )
-
     llm_provider = AsyncMock()
     agent = PatchGenerationAgent(llm_provider)
 
@@ -188,7 +139,6 @@ async def test_patch_generation_rejects_path_traversal(tmp_path):
             repository_path=str(tmp_path),
             bug=bug,
             root_cause=root_cause,
-            repository_understanding=understanding,
         )
 
     llm_provider.generate_structured_output.assert_not_awaited()

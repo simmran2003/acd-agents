@@ -28,12 +28,20 @@ def test_discover_files_excludes_unwanted_files(tmp_path: Path):
 
     (tmp_path / ".env").write_text("SECRET=value")
     (tmp_path / "private.pem").write_text("private key")
+    (tmp_path / "credentials").write_text("cloud credentials")
+    (tmp_path / "database.p12").write_text("private certificate")
+
+    (tmp_path / ".aws").mkdir()
+    (tmp_path / ".aws" / "credentials").write_text("cloud credentials")
 
     discovered = discover_files(str(tmp_path))
 
     assert Path("app/main.py") in discovered
     assert Path(".env") not in discovered
     assert Path("private.pem") not in discovered
+    assert Path("credentials") not in discovered
+    assert Path("database.p12") not in discovered
+    assert Path(".aws/credentials") not in discovered
     assert Path(".venv/package.py") not in discovered
     assert Path("node_modules/package.js") not in discovered
 
@@ -52,6 +60,8 @@ def test_discover_files_respects_gitignore(tmp_path: Path):
 
     (tmp_path / "generated").mkdir()
     (tmp_path / "generated" / "output.py").write_text("generated")
+    (tmp_path / "generated" / "nested").mkdir()
+    (tmp_path / "generated" / "nested" / "more.py").write_text("ignored")
 
     discovered = discover_files(str(tmp_path))
 
@@ -59,6 +69,21 @@ def test_discover_files_respects_gitignore(tmp_path: Path):
     assert Path("debug.log") not in discovered
     assert Path("secrets.json") not in discovered
     assert Path("generated/output.py") not in discovered
+    assert Path("generated/nested/more.py") not in discovered
+
+
+def test_discover_files_does_not_follow_symlinks(tmp_path: Path):
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "secret.py").write_text("secret")
+
+    link = tmp_path / "linked"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlink creation is not available")
+
+    assert Path("linked/secret.py") not in discover_files(str(tmp_path))
 
 
 def test_discover_files_excludes_large_files(tmp_path: Path):
@@ -113,6 +138,20 @@ def test_read_file_contents_rejects_paths_outside_repository(
     contents = read_file_contents(
         str(repository),
         [Path("../outside.py")],
+    )
+
+    assert contents == {}
+
+
+def test_read_file_contents_skips_ignored_and_sensitive_files(tmp_path: Path):
+    (tmp_path / ".gitignore").write_text("private/\n")
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "notes.py").write_text("ignored")
+    (tmp_path / "credentials").write_text("secret")
+
+    contents = read_file_contents(
+        str(tmp_path),
+        [Path("private/notes.py"), Path("credentials")],
     )
 
     assert contents == {}
